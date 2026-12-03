@@ -1,0 +1,59 @@
+name: Cypress Tests
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  cypress-run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cypress run
+        uses: cypress-io/github-action@v7
+        with:
+          browser: chrome
+
+      - name: Merge results
+        if: always()
+        run: npx mochawesome-merge cypress/reports/*.json > merged.json
+
+      - name: Add test summary
+        if: always()
+        run: node cypress/reports/summary.js
+
+      - name: Generate HTML report
+        if: always()
+        run: npx marge merged.json --reportDir cypress/html-report --reportFilename index --inline
+
+      - name: Upload HTML report
+        id: report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cypress-html-report
+          path: cypress/html-report/cypress-report.html
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: Add report link to summary
+        if: always() && steps.report.outputs.artifact-url
+        run: |
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "📄 [Download HTML report](${{ steps.report.outputs.artifact-url }})" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload screenshots on failure
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: cypress-screenshots
+          path: cypress/screenshots
+          if-no-files-found: ignore
+          
